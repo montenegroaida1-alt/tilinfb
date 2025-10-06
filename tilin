@@ -1,0 +1,158 @@
+
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+ 
+local hubEvent = Instance.new("RemoteEvent")
+hubEvent.Name = "HubEvent"
+hubEvent.Parent = ReplicatedStorage
+
+ 
+local TELEPORT_FOLDER = workspace:FindFirstChild("TeleportPoints") or Instance.new("Folder", workspace)
+TELEPORT_FOLDER.Name = "TeleportPoints"
+local LUCK_SECONDS = 600 -- 10 minutos
+local ADMINS = { ["TuNombreDeUsuario"] = true } -- cambia a tu nombre
+
+ 
+local function giveLuck(player, seconds)
+	local luck = player:FindFirstChild("Luck")
+	if not luck then
+		luck = Instance.new("NumberValue")
+		luck.Name = "Luck"
+		luck.Value = seconds
+		luck.Parent = player
+	else
+		luck.Value = seconds
+	end
+
+	task.spawn(function()
+		while luck and luck.Value > 0 do
+			task.wait(1)
+			luck.Value -= 1
+		end
+		if luck then luck:Destroy() end
+	end)
+end
+
+local function teleportPlayer(player, location)
+	if not player.Character then return end
+	local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+	local point = TELEPORT_FOLDER:FindFirstChild(location)
+	if hrp and point then
+		hrp.CFrame = point.CFrame + Vector3.new(0, 3, 0)
+	end
+end
+
+hubEvent.OnServerEvent:Connect(function(player, action, data)
+	if action == "TeleportSelf" then
+		teleportPlayer(player, data.location)
+	elseif action == "GiveLuck" then
+		giveLuck(player, LUCK_SECONDS)
+	elseif action == "TeleportPlayer" and ADMINS[player.Name] then
+		local target = Players:FindFirstChild(data.targetName)
+		if target then teleportPlayer(target, data.location) end
+	end
+end)
+
+ 
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function()
+		task.wait(2)
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "TilinGui"
+		gui.ResetOnSpawn = false
+		gui.Parent = player:WaitForChild("PlayerGui")
+
+		local frame = Instance.new("Frame", gui)
+		frame.Size = UDim2.new(0, 260, 0, 200)
+		frame.Position = UDim2.new(0, 20, 0, 100)
+		frame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+		frame.BackgroundTransparency = 0.25
+		frame.BorderSizePixel = 2
+
+		local title = Instance.new("TextLabel", frame)
+		title.Size = UDim2.new(1, 0, 0, 30)
+		title.Text = "🌟 Hub Tilin 🌟"
+		title.Font = Enum.Font.SourceSansBold
+		title.TextSize = 22
+		title.BackgroundTransparency = 1
+		title.TextColor3 = Color3.new(1, 1, 1)
+
+		local locationBox = Instance.new("TextBox", frame)
+		locationBox.Size = UDim2.new(1, -20, 0, 26)
+		locationBox.Position = UDim2.new(0, 10, 0, 38)
+		locationBox.PlaceholderText = "Ubicación (ej: Spawn)"
+		locationBox.ClearTextOnFocus = false
+		locationBox.Text = ""
+		locationBox.Font = Enum.Font.SourceSans
+		locationBox.TextScaled = true
+
+		local tpButton = Instance.new("TextButton", frame)
+		tpButton.Size = UDim2.new(1, -20, 0, 30)
+		tpButton.Position = UDim2.new(0, 10, 0, 70)
+		tpButton.Text = "Teleportarme"
+		tpButton.TextScaled = true
+		tpButton.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+
+		local luckButton = Instance.new("TextButton", frame)
+		luckButton.Size = UDim2.new(1, -20, 0, 30)
+		luckButton.Position = UDim2.new(0, 10, 0, 108)
+		luckButton.Text = "Dar Suerte (10 min)"
+		luckButton.TextScaled = true
+		luckButton.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
+
+		local luckLabel = Instance.new("TextLabel", frame)
+		luckLabel.Size = UDim2.new(1, -20, 0, 26)
+		luckLabel.Position = UDim2.new(0, 10, 0, 150)
+		luckLabel.BackgroundTransparency = 1
+		luckLabel.TextScaled = true
+		luckLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
+
+		local targetBox = Instance.new("TextBox", frame)
+		targetBox.Size = UDim2.new(1, -20, 0, 24)
+		targetBox.Position = UDim2.new(0, 10, 0, 176)
+		targetBox.PlaceholderText = "Jugador (solo admin)"
+		targetBox.Visible = ADMINS[player.Name] or false
+
+		local tpOtherButton = Instance.new("TextButton", frame)
+		tpOtherButton.Size = UDim2.new(1, -20, 0, 24)
+		tpOtherButton.Position = UDim2.new(0, 10, 0, 202)
+		tpOtherButton.Text = "Teleport jugador"
+		tpOtherButton.TextScaled = true
+		tpOtherButton.Visible = ADMINS[player.Name] or false
+
+		
+		tpButton.MouseButton1Click:Connect(function()
+			local loc = locationBox.Text
+			if loc ~= "" then
+				hubEvent:FireServer("TeleportSelf", {location = loc})
+			end
+		end)
+
+		luckButton.MouseButton1Click:Connect(function()
+			hubEvent:FireServer("GiveLuck", {})
+		end)
+
+		tpOtherButton.MouseButton1Click:Connect(function()
+			local loc = locationBox.Text
+			local target = targetBox.Text
+			if loc ~= "" and target ~= "" then
+				hubEvent:FireServer("TeleportPlayer", {location = loc, targetName = target})
+			end
+		end)
+
+		-- Mostrar contador de suerte
+		task.spawn(function()
+			while player and player.Parent do
+				local luck = player:FindFirstChild("Luck")
+				if luck and luck.Value > 0 then
+					luckLabel.Text = "🍀 Suerte: " .. tostring(math.floor(luck.Value)) .. " s"
+				else
+					luckLabel.Text = ""
+				end
+				task.wait(1)
+			end
+		end)
+	end)
+end)
